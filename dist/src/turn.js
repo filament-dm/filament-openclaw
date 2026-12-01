@@ -62,7 +62,7 @@ async function dispatchWorkItemTurn(params) {
   const sessionKey = childKey ? resolveThreadSessionKeys({
     baseSessionKey: route.sessionKey,
     threadId: childKey,
-    normalizeThreadId: (id) => id
+    normalizeThreadId: (id) => id.toLowerCase()
   }).sessionKey : route.sessionKey;
   const effectiveRoute = { ...route, sessionKey };
   params.onSessionKey?.(sessionKey);

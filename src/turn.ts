@@ -187,15 +187,20 @@ export async function dispatchWorkItemTurn(
     peer,
   }) as { agentId: string; sessionKey: string; accountId?: string };
 
-  // Thread isolation: two threads in the same channel must not share a
-  // session. `normalizeThreadId` is the identity function so a Matrix thread
-  // (event) id keeps its case — the helper's default normalizer lowercases.
+  // Thread isolation: two threads in the same channel must not share a session.
+  // The thread (event) id goes into the key lowercased, so the key is already in
+  // OpenClaw's canonical form. OpenClaw 2026.11.6 kept the case of any
+  // `:thread:$…` suffix; 2026.11.13 keeps it only for its own Matrix keys and
+  // lowercases ours. A mixed-case key then names the admitted turn one way and
+  // the run another, and every thread turn fails with "Native registration does
+  // not match the exact admitted session turn". The key only names the session:
+  // replies take the thread from the work item, never from the key.
   const childKey = params.sideSession ?? params.threadId;
   const sessionKey = childKey
     ? resolveThreadSessionKeys({
         baseSessionKey: route.sessionKey,
         threadId: childKey,
-        normalizeThreadId: (id: string) => id,
+        normalizeThreadId: (id: string) => id.toLowerCase(),
       }).sessionKey
     : route.sessionKey;
   const effectiveRoute = { ...route, sessionKey };
