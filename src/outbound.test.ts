@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ToolCallResult } from "./mcp-client.js";
-import { looksLikeFilamentChannelId, sendToFilament, waitForClient } from "./outbound.js";
+import {
+  looksLikeFilamentChannelId,
+  normalizeFilamentTarget,
+  sendToFilament,
+  waitForClient,
+} from "./outbound.js";
 
 const ok = (data: unknown): ToolCallResult => ({ ok: true, httpStatus: 200, data });
 const ROOM = "!room:example.test";
@@ -100,4 +105,16 @@ test("outbound: a Filament channel id is recognised as an explicit target", () =
   assert.equal(looksLikeFilamentChannelId("!room"), false);
   assert.equal(looksLikeFilamentChannelId("!:example.test"), false);
   assert.equal(looksLikeFilamentChannelId(""), false);
+});
+
+test("outbound: a target loses the channel prefix", () => {
+  assert.equal(normalizeFilamentTarget("filament:!room:example.test"), "!room:example.test");
+  assert.equal(
+    normalizeFilamentTarget(" FILAMENT: filament:!room:example.test "),
+    "!room:example.test",
+  );
+  assert.equal(normalizeFilamentTarget("!room:example.test"), "!room:example.test");
+  assert.equal(normalizeFilamentTarget("Engineering"), "Engineering");
+  assert.equal(normalizeFilamentTarget("filament:"), undefined);
+  assert.equal(normalizeFilamentTarget("  "), undefined);
 });

@@ -20,7 +20,12 @@ import { ensureGroupSilenceAllowedOnce } from "./silent-reply-policy.js";
 import { ensurePrincipalOwnerQueued } from "./owner-policy.js";
 import { BearerRejectedError, retryConnect, runConnect } from "./connect.js";
 import { uploadOutboundMedia } from "./media.js";
-import { looksLikeFilamentChannelId, sendToFilament, waitForClient } from "./outbound.js";
+import {
+  looksLikeFilamentChannelId,
+  normalizeFilamentTarget,
+  sendToFilament,
+  waitForClient
+} from "./outbound.js";
 import { interruptedIn, releaseInterruptedIn } from "./state/in-flight.js";
 import { serverGuidance, signedMediaOffered, turnInstructions } from "./onboarding-core.js";
 import {
@@ -171,9 +176,10 @@ function registerFilamentChannel(api, onConnectionChange = () => {
     },
     capabilities: { chatTypes: ["direct", "group"] },
     messaging: {
+      normalizeTarget: normalizeFilamentTarget,
       targetResolver: {
         // Filament channel ids are explicit targets; there is no directory to search.
-        looksLikeId: (raw, normalized) => looksLikeFilamentChannelId(normalized ?? raw) || looksLikeFilamentChannelId(raw),
+        looksLikeId: (raw, normalized) => looksLikeFilamentChannelId(normalized ?? normalizeFilamentTarget(raw) ?? raw),
         hint: "a Filament channel id, like !abc123:api.filament.dm"
       }
     },

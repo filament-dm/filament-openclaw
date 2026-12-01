@@ -18,6 +18,16 @@ export function looksLikeFilamentChannelId(target: string): boolean {
   return /^![^\s:]+:\S+$/.test(target.trim());
 }
 
+/**
+ * A target without the channel prefix: `filament:!room:server` becomes `!room:server`, the room
+ * id `post_message` takes. OpenClaw uses the result both to test the id and as the send's `to`.
+ */
+export function normalizeFilamentTarget(raw: string): string | undefined {
+  let target = raw.trim();
+  while (/^filament:/i.test(target)) target = target.slice("filament:".length).trim();
+  return target || undefined;
+}
+
 export interface OutboundClient {
   callTool(
     name: string,
