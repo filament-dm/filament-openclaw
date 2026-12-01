@@ -1,3 +1,6 @@
+function looksLikeFilamentChannelId(target) {
+  return /^![^\s:]+:\S+$/.test(target.trim());
+}
 const eventId = (value) => typeof value === "string" && value.startsWith("$") ? value : void 0;
 function sentEventId(result) {
   if (!result.ok || !result.data || typeof result.data !== "object") return void 0;
@@ -50,6 +53,7 @@ async function waitForClient(get, opts = {}) {
   }
 }
 export {
+  looksLikeFilamentChannelId,
   sendToFilament,
   waitForClient
 };

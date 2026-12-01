@@ -9,6 +9,15 @@
 import type { CallOptions, ToolCallResult } from "./mcp-client.js";
 import type { OutboundAttachment } from "./media.js";
 
+/**
+ * Whether a target is a Filament channel id (`!opaque:server`), the form OpenClaw hands
+ * back for every Filament conversation. OpenClaw's shared target resolver asks this before
+ * searching a directory; Filament has none, so without it the message tool rejects the id.
+ */
+export function looksLikeFilamentChannelId(target: string): boolean {
+  return /^![^\s:]+:\S+$/.test(target.trim());
+}
+
 export interface OutboundClient {
   callTool(
     name: string,

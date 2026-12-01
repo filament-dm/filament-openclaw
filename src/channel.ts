@@ -28,7 +28,7 @@ import { ensureGroupSilenceAllowedOnce } from "./silent-reply-policy.js";
 import { ensurePrincipalOwnerQueued } from "./owner-policy.js";
 import { BearerRejectedError, type ConnectHandle, retryConnect, runConnect } from "./connect.js";
 import { type InboundMedia, type OutboundAttachment, uploadOutboundMedia } from "./media.js";
-import { sendToFilament, waitForClient } from "./outbound.js";
+import { looksLikeFilamentChannelId, sendToFilament, waitForClient } from "./outbound.js";
 import { interruptedIn, releaseInterruptedIn } from "./state/in-flight.js";
 import { serverGuidance, signedMediaOffered, turnInstructions } from "./onboarding-core.js";
 import {
@@ -238,6 +238,14 @@ export function registerFilamentChannel(
       blurb: "Connects the agent to Filament via poll_work + MCP",
     },
     capabilities: { chatTypes: ["direct", "group"] },
+    messaging: {
+      targetResolver: {
+        // Filament channel ids are explicit targets; there is no directory to search.
+        looksLikeId: (raw: string, normalized?: string) =>
+          looksLikeFilamentChannelId(normalized ?? raw) || looksLikeFilamentChannelId(raw),
+        hint: "a Filament channel id, like !abc123:api.filament.dm",
+      },
+    },
     config: {
       // oxlint-disable-next-line typescript/no-explicit-any
       listAccountIds: (cfg: any) => listConfiguredAccountIds(pluginConfigOf(cfg)),
