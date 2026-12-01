@@ -128,6 +128,19 @@ test("dispatchWorkItemTurn: reports the session it runs in before the run starts
   assert.equal(seen[0]!.key, contexts[0]!.SessionKey);
 });
 
+test("dispatchWorkItemTurn: a thread gets its own session, keyed in OpenClaw's lowercase form", async () => {
+  const { runtime, contexts } = fakeRuntime();
+  const thread = { peerKind: "group" as const, channelId: "!room:x" };
+  await dispatchWorkItemTurn(params({ ...thread, threadId: "$JnjZsr_K-sVhGEr3:x" }, runtime));
+  await dispatchWorkItemTurn(params({ ...thread, threadId: "$Other:x" }, runtime));
+  await dispatchWorkItemTurn(params({ ...thread }, runtime));
+  const [first, other, room] = contexts.map((c) => String(c.SessionKey));
+  assert.equal(first, "agent:main:filament:group:!room:x:thread:$jnjzsr_k-svhger3:x");
+  assert.equal(first, first!.toLowerCase());
+  assert.notEqual(first, other);
+  assert.equal(room, "agent:main:filament:group:!room:x");
+});
+
 test("dispatchWorkItemTurn: the server's guidance is channel context, the plugin's text the system prompt", async () => {
   const { runtime, contexts } = fakeRuntime();
   await dispatchWorkItemTurn(
