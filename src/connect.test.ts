@@ -7,6 +7,7 @@ import {
   reportRuntime,
   retryConnect,
 } from "./connect.js";
+import { InsecureEndpointError } from "./endpoint.js";
 import type { ToolCallResult } from "./mcp-client.js";
 import { PLUGIN_VERSION } from "./version.js";
 
@@ -26,6 +27,21 @@ test("retryConnect: a connect that fails while the server is down is retried unt
   assert.equal(result, "connected");
   assert.equal(calls, 3);
   assert.deepEqual(waits, [1, 2]);
+});
+
+test("retryConnect: an address that would send the token unencrypted is not retried", async () => {
+  let calls = 0;
+  await assert.rejects(
+    retryConnect(
+      async () => {
+        calls += 1;
+        throw new InsecureEndpointError("http://api.example.test/mcp/agents");
+      },
+      { sleep: noSleep },
+    ),
+    InsecureEndpointError,
+  );
+  assert.equal(calls, 1);
 });
 
 test("retryConnect: a rejected bearer is not retried", async () => {

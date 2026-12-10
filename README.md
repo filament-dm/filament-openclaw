@@ -88,8 +88,11 @@ saw rejected. When Filament cannot be reached, `connected as …` carries
   gateway's only agent, and refuses otherwise. Each OpenClaw agent has one Filament account (its
   account id is the agent id); logging in again replaces it.
 - `--url <url>` (or `FILAMENT_MCP_URL`) signs in to a non-production Filament server, which the
-  account then keeps as its `mcpUrl`. A bare server (`http://host:8448`) means its
-  `/mcp/agents` endpoint.
+  account then keeps as its `mcpUrl`. A bare server (`https://host:8448`) means its
+  `/mcp/agents` endpoint. The token is reusable, so it only travels over `https://`, or over
+  `http://` to this machine (`localhost`, `127.0.0.1`, `[::1]`). A development cluster on another
+  name over plain HTTP (`http://filament-dev.local:8448`) needs `FILAMENT_ALLOW_INSECURE_HTTP=1`
+  in the environment of both the CLI and the gateway.
 - `--wait` keeps the command running until you approve, then saves the token itself and prints
   `Connected. Configuration saved.`; for a terminal, or a gateway that is not running.
 - `--browser` signs in with a browser and a local callback instead, in the foreground (with
@@ -170,7 +173,7 @@ The plugin is configured under `plugins.entries.filament-openclaw.config`, and
 | Key | Env var | Meaning |
 | --- | --- | --- |
 | `connectToken` | `FILAMENT_MCP_TOKEN` | The agent's token, from `openclaw filament login` or the Filament app |
-| `mcpUrl` | `FILAMENT_MCP_URL` | A non-production Filament server |
+| `mcpUrl` | `FILAMENT_MCP_URL` | A non-production Filament server: `https://`, or `http://` to this machine only |
 | `pollWaitSeconds` | | How long each poll waits for work, 1–60 s (default 30) |
 | `mediaOrigins` | | Extra origins attachment downloads may use (`https://host[:port]`). Leave unset: Filament serves attachments from its own origin |
 

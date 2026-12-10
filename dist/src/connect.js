@@ -1,6 +1,7 @@
 import { hostname } from "node:os";
 import { DEFAULT_ACCOUNT_ID } from "./accounts.js";
 import { resolveBearer } from "./credentials.js";
+import { InsecureEndpointError } from "./endpoint.js";
 import { nextBackoffMs, sleepAbortable } from "./util.js";
 import { FilamentMcpClient } from "./mcp-client.js";
 import { classifyGetSelf } from "./onboarding-core.js";
@@ -36,7 +37,8 @@ async function retryConnect(connect, opts = {}) {
       if (abortSignal?.aborted || error instanceof ConnectAbortedError) {
         throw error instanceof ConnectAbortedError ? error : new ConnectAbortedError();
       }
-      if (error instanceof BearerRejectedError) throw error;
+      if (error instanceof BearerRejectedError || error instanceof InsecureEndpointError)
+        throw error;
       const wait = backoff(attempt);
       log(`filament: connect failed: ${String(error)}; retrying in ${wait}ms`);
       await sleep(wait, abortSignal);

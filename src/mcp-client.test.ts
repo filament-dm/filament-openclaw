@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { InsecureEndpointError } from "./endpoint.js";
 import { FilamentMcpClient } from "./mcp-client.js";
 
 type Handler = (url: string, init: RequestInit | undefined) => Response | Promise<Response>;
@@ -519,4 +520,32 @@ test("replyWith: adds attachments only when there are some", async () => {
       attachments: [{ mxc_url: "mxc://s/1", filename: "x.png" }],
     },
   ]);
+});
+
+test("constructor: plain http to another machine is refused before any request carries the token", () => {
+  let fetched = false;
+  const fetchImpl = (async () => {
+    fetched = true;
+    return new Response(null);
+  }) as unknown as typeof fetch;
+  for (const url of [
+    "http://api.example.test/mcp/agents",
+    "http://filament-dev.local:8448/mcp/agents",
+  ]) {
+    assert.throws(
+      () => new FilamentMcpClient(url, "fmcp_test", undefined, fetchImpl),
+      InsecureEndpointError,
+    );
+  }
+  assert.equal(fetched, false);
+  for (const url of ["https://api.example.test/mcp/agents", "http://localhost:8448/mcp/agents"]) {
+    assert.doesNotThrow(() => new FilamentMcpClient(url, "fmcp_test", undefined, fetchImpl));
+  }
+});
+
+test("isAllowedMediaUrl: an http media origin off this machine is never allowed, even if listed", () => {
+  const c = client([], ["http://media.example.test", "https://cdn.example.test"]);
+  assert.equal(c.isAllowedMediaUrl("http://media.example.test/x"), false);
+  assert.equal(c.isAllowedMediaUrl("https://cdn.example.test/x"), true);
+  assert.equal(c.isAllowedMediaUrl("https://example.test/mcp/agents/media/x"), true);
 });

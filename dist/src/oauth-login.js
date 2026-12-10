@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { createInterface } from "node:readline";
+import { isSecureEndpoint } from "./endpoint.js";
 const SCOPE = "filament:agent:control";
 const CLIENT_NAME = "OpenClaw (Filament plugin)";
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
@@ -115,7 +116,7 @@ function endpointUrl(value, key, secure) {
   } catch {
     throw new LoginError(`Filament's sign-in settings have an invalid ${key}.`);
   }
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && !secure)) {
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && !secure && isSecureEndpoint(url))) {
     throw new LoginError(`Filament's sign-in settings have a ${key} that is not https.`);
   }
   return url.toString();

@@ -88,15 +88,20 @@ test("discover: an endpoint that is not a web address, or not https, is refused"
   }
 });
 
-test("endpointUrl: http only when the MCP URL is http (a local cluster)", () => {
+test("endpointUrl: http only when the MCP URL is http (a local cluster) and only to this machine", () => {
   assert.equal(
     endpointUrl("https://as.example/authorize", "k", true),
     "https://as.example/authorize",
   );
   assert.equal(
-    endpointUrl("http://filament-dev.local:8448/authorize", "k", false),
-    "http://filament-dev.local:8448/authorize",
+    endpointUrl("http://localhost:8448/authorize", "k", false),
+    "http://localhost:8448/authorize",
   );
+  assert.throws(
+    () => endpointUrl("http://filament-dev.local:8448/authorize", "k", false),
+    /not https/,
+  );
+  assert.throws(() => endpointUrl("http://localhost:8448/authorize", "k", true), /not https/);
   assert.throws(() => endpointUrl("http://as.example/authorize", "k", true), /not https/);
   assert.throws(() => endpointUrl("javascript:alert(1)", "k", false), /not https/);
 });

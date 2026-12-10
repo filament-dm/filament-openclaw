@@ -1,4 +1,5 @@
 import { asRecord, DEFAULT_ACCOUNT_ID, hasTokenInput } from "./accounts.js";
+import { isSecureEndpoint } from "./endpoint.js";
 const DEFAULT_MCP_URL = "https://api.filament.dm/mcp/agents";
 const MCP_PATH = "/mcp/agents";
 function normalizeMcpUrl(raw) {
@@ -13,7 +14,7 @@ function normalizeMediaOrigins(raw) {
     if (typeof entry !== "string") continue;
     try {
       const url = new URL(entry.trim());
-      if (url.protocol === "https:" || url.protocol === "http:") origins.add(url.origin);
+      if (isSecureEndpoint(url)) origins.add(url.origin);
     } catch {
     }
   }
