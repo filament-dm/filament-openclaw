@@ -13,6 +13,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { createInterface } from "node:readline";
 
+import { isSecureEndpoint } from "./endpoint.js";
+
 export const SCOPE = "filament:agent:control";
 export const CLIENT_NAME = "OpenClaw (Filament plugin)";
 export const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
@@ -173,7 +175,8 @@ export async function discover(mcpUrl: string, fetchImpl: Fetch = fetch): Promis
 
 /**
  * An endpoint from the sign-in settings, as an absolute web address. It must be `https:`; `http:`
- * only when the MCP URL is itself `http:` (a local cluster), so an HTTPS server cannot downgrade.
+ * only when the MCP URL is itself `http:` (a local cluster), so an HTTPS server cannot downgrade,
+ * and only to an address that may carry a token (`isSecureEndpoint`).
  */
 export function endpointUrl(value: string, key: string, secure: boolean): string {
   let url: URL;
@@ -182,7 +185,10 @@ export function endpointUrl(value: string, key: string, secure: boolean): string
   } catch {
     throw new LoginError(`Filament's sign-in settings have an invalid ${key}.`);
   }
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && !secure)) {
+  if (
+    url.protocol !== "https:" &&
+    !(url.protocol === "http:" && !secure && isSecureEndpoint(url))
+  ) {
     throw new LoginError(`Filament's sign-in settings have a ${key} that is not https.`);
   }
   return url.toString();

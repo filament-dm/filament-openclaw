@@ -6,6 +6,7 @@ import { hostname } from "node:os";
 
 import { DEFAULT_ACCOUNT_ID } from "./accounts.js";
 import { resolveBearer } from "./credentials.js";
+import { InsecureEndpointError } from "./endpoint.js";
 import { nextBackoffMs, sleepAbortable } from "./util.js";
 import { FilamentMcpClient, type ToolCallResult } from "./mcp-client.js";
 import { classifyGetSelf, type ResolvedIdentity } from "./onboarding-core.js";
@@ -59,7 +60,9 @@ export async function retryConnect<T>(
       if (abortSignal?.aborted || error instanceof ConnectAbortedError) {
         throw error instanceof ConnectAbortedError ? error : new ConnectAbortedError();
       }
-      if (error instanceof BearerRejectedError) throw error;
+      // Neither gets better by retrying: a revoked token, or an address that would leak it.
+      if (error instanceof BearerRejectedError || error instanceof InsecureEndpointError)
+        throw error;
       const wait = backoff(attempt);
       log(`filament: connect failed: ${String(error)}; retrying in ${wait}ms`);
       await sleep(wait, abortSignal);

@@ -1,3 +1,4 @@
+import { InsecureEndpointError, isSecureEndpoint } from "./endpoint.js";
 import { PLUGIN_VERSION } from "./version.js";
 const MCP_PROTOCOL_VERSION = "2025-03-26";
 const DEFAULT_TIMEOUT_MS = 15e3;
@@ -69,6 +70,7 @@ class FilamentMcpClient {
     this.clientInfo = clientInfo;
     this.fetchImpl = fetchImpl;
     this.mediaOrigins = mediaOrigins;
+    if (!isSecureEndpoint(mcpUrl)) throw new InsecureEndpointError(mcpUrl);
   }
   sessionId = null;
   nextId = 1;
@@ -85,7 +87,7 @@ class FilamentMcpClient {
     let origin;
     try {
       const parsed = new URL(url);
-      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+      if (!isSecureEndpoint(parsed)) return false;
       origin = parsed.origin;
     } catch {
       return false;

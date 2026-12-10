@@ -58,7 +58,7 @@ test("resolveMcpSettings: a bare server means its agents endpoint", () => {
   );
 });
 
-test("resolveMcpSettings: mediaOrigins keeps each entry's origin and drops what is not an http(s) URL", () => {
+test("resolveMcpSettings: mediaOrigins keeps each entry's origin and drops non-URLs and http off this machine", () => {
   assert.deepEqual(resolveMcpSettings({}, {}).mediaOrigins, []);
   assert.deepEqual(
     resolveMcpSettings(
@@ -66,6 +66,7 @@ test("resolveMcpSettings: mediaOrigins keeps each entry's origin and drops what 
         mediaOrigins: [
           "https://media.example.test/path?x=1",
           "http://localhost:8448",
+          "http://media-plain.example.test",
           "ftp://files.example.test",
           "not a url",
           42,

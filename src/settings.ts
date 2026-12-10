@@ -1,5 +1,6 @@
 /** Per-account settings: config, then env, then production defaults. */
 import { asRecord, DEFAULT_ACCOUNT_ID, hasTokenInput } from "./accounts.js";
+import { isSecureEndpoint } from "./endpoint.js";
 
 export const DEFAULT_MCP_URL = "https://api.filament.dm/mcp/agents";
 
@@ -24,14 +25,14 @@ export interface McpSettings {
   mediaOrigins: string[];
 }
 
-/** Each entry's origin (`https://host:port`); anything that is not an http(s) URL is dropped. */
+/** Each entry's origin (`https://host:port`); plain HTTP to another machine is dropped, like non-URLs. */
 export function normalizeMediaOrigins(raw: unknown): string[] {
   const origins = new Set<string>();
   for (const entry of Array.isArray(raw) ? raw : []) {
     if (typeof entry !== "string") continue;
     try {
       const url = new URL(entry.trim());
-      if (url.protocol === "https:" || url.protocol === "http:") origins.add(url.origin);
+      if (isSecureEndpoint(url)) origins.add(url.origin);
     } catch {
       // Not a URL: ignored.
     }

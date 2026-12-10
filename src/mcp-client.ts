@@ -6,6 +6,7 @@
  * loop can tell stopping apart from a slow server.
  */
 
+import { InsecureEndpointError, isSecureEndpoint } from "./endpoint.js";
 import { PLUGIN_VERSION } from "./version.js";
 
 export const MCP_PROTOCOL_VERSION = "2025-03-26";
@@ -156,7 +157,10 @@ export class FilamentMcpClient {
     private readonly fetchImpl: typeof fetch = fetch,
     /** Origins besides `mcpUrl`'s that a signed download may point at (`mediaOrigins`). */
     private readonly mediaOrigins: readonly string[] = [],
-  ) {}
+  ) {
+    // Every request carries the token: refuse an address that would send it in the clear.
+    if (!isSecureEndpoint(mcpUrl)) throw new InsecureEndpointError(mcpUrl);
+  }
 
   /**
    * A signed download stays on the Filament server the agent signed in to: the server signs it on
@@ -166,7 +170,7 @@ export class FilamentMcpClient {
     let origin: string;
     try {
       const parsed = new URL(url);
-      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+      if (!isSecureEndpoint(parsed)) return false;
       origin = parsed.origin;
     } catch {
       return false;

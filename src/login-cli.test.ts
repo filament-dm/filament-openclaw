@@ -114,7 +114,13 @@ test("resolveLoginUrl: flag, env, the account's, the plugin's, production", () =
     mcpUrl: "https://top/mcp/agents/",
     accounts: { main: { mcpUrl: "https://acct/x" } },
   };
-  assert.equal(resolveLoginUrl(cfg, "main", `${DEV}/`, { FILAMENT_MCP_URL: "https://env/x" }), DEV);
+  assert.equal(
+    resolveLoginUrl(cfg, "main", `${DEV}/`, {
+      FILAMENT_MCP_URL: "https://env/x",
+      FILAMENT_ALLOW_INSECURE_HTTP: "1",
+    }),
+    DEV,
+  );
   assert.equal(
     resolveLoginUrl(cfg, "main", undefined, { FILAMENT_MCP_URL: "https://env/x" }),
     "https://env/x",
@@ -124,7 +130,9 @@ test("resolveLoginUrl: flag, env, the account's, the plugin's, production", () =
   assert.equal(resolveLoginUrl(undefined, "main", undefined, {}), PROD);
   // A bare server means its agents endpoint; any other path is taken as given.
   assert.equal(
-    resolveLoginUrl({}, "main", "http://filament-dev.local:8448", {}),
+    resolveLoginUrl({}, "main", "http://filament-dev.local:8448", {
+      FILAMENT_ALLOW_INSECURE_HTTP: "1",
+    }),
     "http://filament-dev.local:8448/mcp/agents",
   );
   assert.equal(
@@ -134,6 +142,29 @@ test("resolveLoginUrl: flag, env, the account's, the plugin's, production", () =
   assert.equal(resolveLoginUrl({}, "main", "https://x/custom/", {}), "https://x/custom");
   assert.throws(() => resolveLoginUrl({}, "main", "ftp://x", {}), /not a Filament MCP URL/);
   assert.throws(() => resolveLoginUrl({}, "main", "nope", {}), /not a Filament MCP URL/);
+});
+
+test("resolveLoginUrl: plain http only to this machine, from every source", () => {
+  const insecure = "http://api.example.test/mcp/agents";
+  for (const [cfg, flag, env] of [
+    [{}, insecure, {}],
+    [{}, undefined, { FILAMENT_MCP_URL: insecure }],
+    [{ accounts: { main: { mcpUrl: insecure } } }, undefined, {}],
+    [{ mcpUrl: insecure }, undefined, {}],
+  ] as const) {
+    assert.throws(
+      () => resolveLoginUrl(cfg, "main", flag, env),
+      (error: unknown) => error instanceof LoginError && /unencrypted/.test(error.message),
+    );
+  }
+  assert.equal(
+    resolveLoginUrl({}, "main", "http://localhost:8448", {}),
+    "http://localhost:8448/mcp/agents",
+  );
+  assert.equal(
+    resolveLoginUrl({}, "main", "http://127.0.0.1:8448/mcp/agents", {}),
+    "http://127.0.0.1:8448/mcp/agents",
+  );
 });
 
 function draftOf(pluginConfig: Record<string, unknown>, bindings: unknown[] = []) {

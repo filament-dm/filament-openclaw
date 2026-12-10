@@ -26,6 +26,7 @@ import {
   pollDeviceToken,
   startDeviceLogin
 } from "./oauth-login.js";
+import { InsecureEndpointError, isSecureEndpoint } from "./endpoint.js";
 import { FilamentMcpClient } from "./mcp-client.js";
 import { classifyGetSelf } from "./onboarding-core.js";
 import { DEFAULT_MCP_URL, normalizeMcpUrl, resolveAccountSettings } from "./settings.js";
@@ -111,6 +112,7 @@ function resolveLoginUrl(pluginConfig, agentId, flagUrl, env = process.env) {
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     throw new LoginError(`"${url}" is not a Filament MCP URL.`);
   }
+  if (!isSecureEndpoint(parsed, env)) throw new LoginError(new InsecureEndpointError(url).message);
   return url;
 }
 function applyLogin(draft, agentId, credential, mcpUrl) {
