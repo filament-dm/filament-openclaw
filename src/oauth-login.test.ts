@@ -23,7 +23,14 @@ import {
   type Fetch,
 } from "./oauth-login.js";
 
-import { fakeHttp, ISSUER, MCP, server, type Answer } from "./testing/fake-oauth.js";
+import {
+  DEVICE_AUTHORIZATION,
+  fakeHttp,
+  ISSUER,
+  MCP,
+  server,
+  type Answer,
+} from "./testing/fake-oauth.js";
 
 const quiet = () => {};
 const noSleep = async () => {};
@@ -262,9 +269,33 @@ test("deviceLogin: a declined, expired or failed grant is reported", async () =>
   }
 });
 
+test("deviceLogin: surfaces Filament's explanation for a refused bound approval", async () => {
+  for (const code of [
+    "wrong_owner",
+    "connect_wrong_owner",
+    "wrong_agent",
+    "reconnect_expired",
+    "connect_expired",
+    "reconnect_required",
+  ]) {
+    const description = `Filament's explanation for ${code}.`;
+    const http = fakeHttp(server(), [
+      [400, { error: "access_denied", reconnect_error: code, error_description: description }],
+    ]);
+    await assert.rejects(
+      deviceLogin(await discover(MCP, http.fetch), {
+        fetch: http.fetch,
+        out: quiet,
+        sleep: noSleep,
+      }),
+      { message: `Sign-in was refused: ${description}`, reason: "denied" },
+    );
+  }
+});
+
 test("deviceLogin: a refused device authorization, or none offered, is reported", async () => {
   const routes = server();
-  routes[`${ISSUER}/device_authorization`] = [400, { error: "invalid_scope" }];
+  routes[DEVICE_AUTHORIZATION] = [400, { error: "invalid_scope" }];
   const http = fakeHttp(routes);
   await assert.rejects(
     deviceLogin(await discover(MCP, http.fetch), { fetch: http.fetch, out: quiet, sleep: noSleep }),
@@ -387,6 +418,20 @@ test("authorizationCodeLogin: a refusal, a stray state or a timeout is a LoginEr
   await assert.rejects(
     run(() => "error=access_denied&error_description=Owner%20said%20no"),
     /refused: Owner said no/,
+  );
+  await assert.rejects(
+    run(
+      () =>
+        "error=access_denied&reconnect_error=wrong_owner&error_description=Sign+in+as+the+owner.",
+    ),
+    { message: "Sign-in was refused: Sign in as the owner.", reason: "denied" },
+  );
+  await assert.rejects(
+    run(() => "reconnect_error=reconnect_required"),
+    {
+      message: "Sign-in was refused: Start device sign-in from the Reconnect link.",
+      reason: "denied",
+    },
   );
   await assert.rejects(
     run(() => "code=c&state=other"),

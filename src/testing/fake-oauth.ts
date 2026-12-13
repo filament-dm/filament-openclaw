@@ -3,6 +3,7 @@ import type { Fetch } from "../oauth-login.js";
 
 export const MCP = "https://api.example/mcp/agents";
 export const ISSUER = "https://api.example/mcp/agents/oauth";
+export const DEVICE_AUTHORIZATION = `${ISSUER}/device_authorization`;
 
 /** A status and JSON body, a raw body (status 200), or an error `fetch` throws. */
 export type Answer = [status: number, doc: unknown] | string | Error;
@@ -31,7 +32,7 @@ export function server(device = true): Record<string, Answer> {
       },
     ],
     [`${ISSUER}/register`]: [201, { client_id: "client-1" }],
-    [`${ISSUER}/device_authorization`]: [
+    [DEVICE_AUTHORIZATION]: [
       200,
       {
         device_code: "dev_1",

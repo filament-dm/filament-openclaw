@@ -250,14 +250,31 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** OAuth responses may echo a credential in an error or verification link. */
+function redactLoginOutput(write: Out, secrets: Array<string | undefined>): Out {
+  const values = new Set<string>();
+  for (const secret of secrets) {
+    if (!secret) continue;
+    values.add(secret);
+    values.add(encodeURIComponent(secret));
+    values.add(new URLSearchParams({ v: secret }).toString().slice(2));
+  }
+  const longestFirst = [...values].sort((a, b) => b.length - a.length);
+  return (line) =>
+    write(longestFirst.reduce((text, value) => text.replaceAll(value, "[redacted]"), line));
+}
+
 /**
  * Returns the exit code. The device flow, the default, ends once the code is saved: the gateway
  * redeems it (sign-in.ts), so nothing here has to outlive the shell that ran it. `--wait` and the
  * browser flow sign in here and save the token.
  */
 export async function runLogin(opts: LoginCommandOptions, deps: LoginDeps): Promise<number> {
-  const out = deps.out ?? consoleOut;
-  const warn = deps.warn ?? consoleWarn;
+  const env = deps.env ?? process.env;
+  const { FILAMENT_CONNECT_PROOF: connectProof, FILAMENT_RECONNECT_TOKEN: reconnectToken } = env;
+  const secrets = [connectProof, reconnectToken];
+  const out = redactLoginOutput(deps.out ?? consoleOut, secrets);
+  const warn = redactLoginOutput(deps.warn ?? consoleWarn, secrets);
   const fetchImpl = deps.fetch ?? fetch;
   const now = deps.now ?? Date.now;
   try {
@@ -268,12 +285,7 @@ export async function runLogin(opts: LoginCommandOptions, deps: LoginDeps): Prom
       throw new LoginError("--wait is for the device sign-in; the browser sign-in always waits.");
     }
     const { agentId, reason } = resolveLoginAgent(deps.gatewayConfig, opts.agent, deps.workspace);
-    const mcpUrl = resolveLoginUrl(
-      pluginConfigFrom(deps.gatewayConfig),
-      agentId,
-      opts.url,
-      deps.env ?? process.env,
-    );
+    const mcpUrl = resolveLoginUrl(pluginConfigFrom(deps.gatewayConfig), agentId, opts.url, env);
     await out(`Connecting OpenClaw agent "${agentId}" (${reason}).`);
     await out(`Signing in to Filament at ${mcpUrl} ...`);
     const meta = await discover(mcpUrl, fetchImpl);
@@ -289,7 +301,13 @@ export async function runLogin(opts: LoginCommandOptions, deps: LoginDeps): Prom
       });
       credential = { connectToken: token };
     } else {
-      const auth = await startDeviceLogin(meta, { fetch: fetchImpl, out, now });
+      const auth = await startDeviceLogin(meta, {
+        fetch: fetchImpl,
+        out,
+        now,
+        connectProof,
+        reconnectToken,
+      });
       if (opts.wait) {
         await out("Waiting for approval ...");
         const token = await pollDeviceToken(auth, { fetch: fetchImpl, sleep: deps.sleep, now });
@@ -540,7 +558,9 @@ export function registerFilamentCli(api: FilamentCliApi): void {
       const root = program.command(CLI_ROOT).description(ROOT_DESCRIPTION);
       root
         .command("login")
-        .description("Sign an OpenClaw agent in to Filament, with no token to paste")
+        .description(
+          "Sign an OpenClaw agent in to Filament. For device sign-in from a setup message, set FILAMENT_CONNECT_PROOF (Connect) or FILAMENT_RECONNECT_TOKEN (Reconnect) in the environment.",
+        )
         .option(
           "--agent <id>",
           "OpenClaw agent to connect (default: the one whose workspace holds the current directory, else the gateway's only agent)",

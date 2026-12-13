@@ -144,6 +144,22 @@ test("finishPendingSignIn: expiry and denial drop the pending sign-in and say so
     "filament: sign-in was declined; run openclaw filament login again",
   );
 
+  const bindingDenied = await finish([
+    [
+      400,
+      {
+        error: "access_denied",
+        reconnect_error: "wrong_owner",
+        error_description: "Sign in as the owner of this agent.",
+      },
+    ],
+  ]);
+  assert.equal(bindingDenied.outcome, "denied");
+  assert.equal(
+    bindingDenied.logs.at(-1),
+    "filament: Sign-in was refused: Sign in as the owner of this agent.",
+  );
+
   const failed = await finish([[400, { error: "invalid_grant", error_description: "bad" }]]);
   assert.equal(failed.outcome, "failed");
   assert.match(failed.logs.at(-1)!, /sign-in failed \(.*bad\); run openclaw filament login again/);
