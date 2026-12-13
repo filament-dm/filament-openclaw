@@ -1,5 +1,6 @@
 import { asRecord, FILAMENT_CHANNEL_ID, PLUGIN_ID } from "./accounts.js";
 import {
+  BindingApprovalError,
   LoginError,
   pollDeviceToken
 } from "./oauth-login.js";
@@ -72,7 +73,7 @@ async function finishPendingSignIn(params) {
     if (abortSignal.aborted) return "aborted";
     const reason = error instanceof LoginError && error.reason === "expired" ? "expired" : error instanceof LoginError && error.reason === "denied" ? "denied" : "failed";
     log(
-      reason === "expired" ? "filament: sign-in link expired; run openclaw filament login again" : reason === "denied" ? "filament: sign-in was declined; run openclaw filament login again" : `filament: sign-in failed (${error instanceof Error ? error.message : String(error)}); run openclaw filament login again`
+      reason === "expired" ? "filament: sign-in link expired; run openclaw filament login again" : reason === "denied" ? error instanceof BindingApprovalError ? `filament: ${error.message}` : "filament: sign-in was declined; run openclaw filament login again" : `filament: sign-in failed (${error instanceof Error ? error.message : String(error)}); run openclaw filament login again`
     );
     params.saveEnd?.(accountId, { reason, at: now() });
     let current = true;

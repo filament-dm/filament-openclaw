@@ -16,7 +16,7 @@ import {
 } from "./login-cli.js";
 import { LoginError } from "./oauth-login.js";
 import { tokenFingerprint, type SignInEnd } from "./state/sign-in.js";
-import { fakeHttp, ISSUER, MCP, server } from "./testing/fake-oauth.js";
+import { DEVICE_AUTHORIZATION, fakeHttp, ISSUER, MCP, server } from "./testing/fake-oauth.js";
 
 const PROD = "https://api.filament.dm/mcp/agents";
 const DEV = "http://filament-dev.local:8448/mcp/agents";
@@ -301,6 +301,9 @@ test("runLogin: by default prints the link and code, hands the sign-in to the ga
     "Agent 'main' was bound to Filament account 'pending-abc'; removed that account.",
   ]);
   assert.equal(http.calls.filter((c) => c.url.endsWith("/token")).length, 0);
+  const form = http.calls.find((c) => c.url === DEVICE_AUTHORIZATION)!.form!;
+  assert.ok(!("connect_proof" in form));
+  assert.ok(!("reconnect_token" in form));
   assert.deepEqual(cli.patch(), {
     plugins: {
       entries: {
@@ -318,6 +321,108 @@ test("runLogin: by default prints the link and code, hands the sign-in to the ga
   });
   // The device code travels on stdin, never in argv.
   for (const call of cli.calls) assert.ok(!call.args.join(" ").includes("dev_1"));
+});
+
+test("runLogin: sends environment credentials only in the device authorization form", async () => {
+  const connectProof = "connect-proof +/secret";
+  const reconnectToken = "reconnect-token +/secret";
+  const http = fakeHttp(server());
+  const cli = fakeConfigCli({ pluginConfig: {}, bindings: [] });
+  const io = collect();
+  assert.equal(
+    await runLogin(
+      { url: MCP },
+      {
+        ...io.deps,
+        gatewayConfig: gateway(["main"]),
+        workspace: nowhere,
+        env: { FILAMENT_CONNECT_PROOF: connectProof, FILAMENT_RECONNECT_TOKEN: reconnectToken },
+        fetch: http.fetch,
+        now: () => T0,
+        writeConfig: cli.writeConfig,
+      },
+    ),
+    0,
+  );
+  const request = http.calls.find((call) => call.url === DEVICE_AUTHORIZATION)!;
+  assert.equal(request.method, "POST");
+  assert.equal(request.form?.connect_proof, connectProof);
+  assert.equal(request.form?.reconnect_token, reconnectToken);
+  const otherData = JSON.stringify({
+    io,
+    calls: http.calls.filter((c) => c !== request),
+    config: cli.calls,
+  });
+  assert.ok(!otherData.includes(connectProof));
+  assert.ok(!otherData.includes(reconnectToken));
+});
+
+test("runLogin: explains an ended Connect or Reconnect without repeating server echoes", async () => {
+  const secret = "expired-secret";
+  for (const [env, message] of [
+    [
+      { FILAMENT_CONNECT_PROOF: secret },
+      "this Connect request has ended; copy a new setup message from Filament",
+    ],
+    [
+      { FILAMENT_RECONNECT_TOKEN: secret },
+      "this Reconnect request has ended; start again from Filament",
+    ],
+    [{}, "Filament refused device sign-in (400)."],
+  ] as const) {
+    const routes = server();
+    routes[DEVICE_AUTHORIZATION] = [400, { error: "invalid_grant", error_description: secret }];
+    const io = collect();
+    assert.equal(
+      await runLogin(
+        { url: MCP },
+        {
+          ...io.deps,
+          gatewayConfig: gateway(["main"]),
+          workspace: nowhere,
+          env,
+          fetch: fakeHttp(routes).fetch,
+          writeConfig: async () => assert.fail("a refused sign-in cannot write config"),
+        },
+      ),
+      1,
+    );
+    assert.deepEqual(io.warn, [`error: ${message}`]);
+  }
+});
+
+test("runLogin --wait: surfaces a refused approval with echoed credentials redacted", async () => {
+  const secret = "connect-proof +/secret";
+  const http = fakeHttp(server(), [
+    [
+      400,
+      {
+        error: "access_denied",
+        reconnect_error: "connect_wrong_owner",
+        error_description: `Approve with the owner account. (${secret})`,
+      },
+    ],
+  ]);
+  const io = collect();
+  assert.equal(
+    await runLogin(
+      { wait: true, url: MCP },
+      {
+        ...io.deps,
+        gatewayConfig: gateway(["main"]),
+        workspace: nowhere,
+        env: { FILAMENT_CONNECT_PROOF: secret },
+        fetch: http.fetch,
+        sleep: async () => {},
+        writeConfig: async () => assert.fail("a refused sign-in cannot write config"),
+      },
+    ),
+    1,
+  );
+  assert.deepEqual(io.warn, [
+    "error: Sign-in was refused: Approve with the owner account. ([redacted])",
+  ]);
+  assert.ok(!io.out.join("\n").includes(secret));
 });
 
 test("runLogin --wait: polls here and saves the token", async () => {
@@ -629,6 +734,7 @@ test("probeBearer: get_self with the token; 401 is revoked, a dead server unknow
 test("registerFilamentCli: `openclaw filament login` and `status` with a lazy root descriptor", async () => {
   type Node = {
     name: string;
+    descriptionText?: string;
     options: string[];
     children: Node[];
     handler?: (o: LoginCommandOptions) => unknown;
@@ -641,7 +747,10 @@ test("registerFilamentCli: `openclaw filament login` and `status` with a lazy ro
         node.children.push(created);
         return created;
       },
-      description: () => command,
+      description: (text) => {
+        node.descriptionText = text;
+        return command;
+      },
       option: (flags) => {
         node.options.push(flags);
         return command;
@@ -667,6 +776,8 @@ test("registerFilamentCli: `openclaw filament login` and `status` with a lazy ro
   const [login, status] = program.children[0]!.children;
   assert.equal(program.children[0]!.name, "filament");
   assert.equal(login!.name, "login");
+  assert.match(login!.descriptionText!, /FILAMENT_CONNECT_PROOF/);
+  assert.match(login!.descriptionText!, /FILAMENT_RECONNECT_TOKEN/);
   assert.deepEqual(login!.options, [
     "--agent <id>",
     "--url <url>",

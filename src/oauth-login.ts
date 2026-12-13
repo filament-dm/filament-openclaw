@@ -37,6 +37,22 @@ export class LoginError extends Error {
   }
 }
 
+/** Filament supplied a reason for refusing approval of a bound sign-in. */
+export class BindingApprovalError extends LoginError {
+  constructor(message: string) {
+    super(message, "denied");
+  }
+}
+
+const RECONNECT_ERRORS = new Map([
+  ["wrong_owner", "Approve this Reconnect with the Filament account that owns the agent."],
+  ["connect_wrong_owner", "Approve this Connect with the Filament account that started it."],
+  ["wrong_agent", "Start Reconnect again from the Filament agent you want to reconnect."],
+  ["reconnect_expired", "This Reconnect request has ended. Start again from Filament."],
+  ["connect_expired", "This Connect request has ended. Copy a new setup message from Filament."],
+  ["reconnect_required", "Start device sign-in from the Reconnect link."],
+]);
+
 export interface ServerMetadata {
   resource: string;
   authorizationEndpoint: string;
@@ -61,6 +77,7 @@ async function request(
   opts: {
     form?: Record<string, string>;
     body?: unknown;
+    redirect?: RequestInit["redirect"];
     signal?: AbortSignal;
   } = {},
 ): Promise<HttpAnswer> {
@@ -80,6 +97,7 @@ async function request(
       method: body === undefined ? "GET" : "POST",
       headers,
       body,
+      redirect: opts.redirect,
       signal: opts.signal
         ? AbortSignal.any([opts.signal, AbortSignal.timeout(HTTP_TIMEOUT_MS)])
         : AbortSignal.timeout(HTTP_TIMEOUT_MS),
@@ -111,6 +129,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function stringField(doc: Record<string, unknown>, key: string): string | undefined {
   const value = doc[key];
   return typeof value === "string" && value ? value : undefined;
+}
+
+function bindingApprovalError(doc: Record<string, unknown>): BindingApprovalError | undefined {
+  const code = stringField(doc, "reconnect_error");
+  const fallback = code && RECONNECT_ERRORS.get(code);
+  if (!fallback) return undefined;
+  const detail = stringField(doc, "error_description") ?? stringField(doc, "message") ?? fallback;
+  return new BindingApprovalError(`Sign-in was refused: ${detail}`);
 }
 
 /** Where RFC 8414 / 9728 metadata for `base` may live, most specific first. */
@@ -267,6 +293,8 @@ function tokenFrom({ status, doc }: HttpAnswer): string {
     const token = stringField(doc, "access_token");
     if (token) return token;
   }
+  const bindingError = isRecord(doc) ? bindingApprovalError(doc) : undefined;
+  if (bindingError) throw bindingError;
   const error = isRecord(doc) ? stringField(doc, "error") : undefined;
   if (error === "access_denied") {
     throw new LoginError("Sign-in was declined (access_denied).", "denied");
@@ -291,6 +319,8 @@ export interface DeviceLoginOptions {
   out?: Out;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  connectProof?: string;
+  reconnectToken?: string;
 }
 
 /** Waits `ms`, or less when `signal` aborts. */
@@ -322,7 +352,7 @@ export interface DeviceAuthorization {
 /** Registers a device client, asks for a code and prints the link and code on lines of their own. */
 export async function startDeviceLogin(
   meta: ServerMetadata,
-  opts: Pick<DeviceLoginOptions, "fetch" | "out" | "now"> = {},
+  opts: Omit<DeviceLoginOptions, "sleep"> = {},
 ): Promise<DeviceAuthorization> {
   const fetchImpl = opts.fetch ?? fetch;
   const out = opts.out ?? consoleOut;
@@ -331,13 +361,32 @@ export async function startDeviceLogin(
     throw new LoginError("Filament does not offer device sign-in.");
   }
   const clientId = await registerClient(meta, null, fetchImpl);
+  const { connectProof, reconnectToken } = opts;
   const { status, doc } = await request(fetchImpl, meta.deviceAuthorizationEndpoint, {
-    form: { client_id: clientId, scope: SCOPE, resource: meta.resource },
+    form: {
+      client_id: clientId,
+      scope: SCOPE,
+      resource: meta.resource,
+      ...(connectProof ? { connect_proof: connectProof } : {}),
+      ...(reconnectToken ? { reconnect_token: reconnectToken } : {}),
+    },
+    // Keep the credentials on the advertised endpoint even if it returns a redirect.
+    redirect: connectProof || reconnectToken ? "error" : undefined,
   });
   const deviceCode = isRecord(doc) ? stringField(doc, "device_code") : undefined;
   const userCode = isRecord(doc) ? stringField(doc, "user_code") : undefined;
   const verificationUri = isRecord(doc) ? stringField(doc, "verification_uri") : undefined;
   if (status !== 200 || !isRecord(doc) || !deviceCode || !userCode || !verificationUri) {
+    if (isRecord(doc) && doc.error === "invalid_grant") {
+      if (connectProof) {
+        throw new LoginError(
+          "this Connect request has ended; copy a new setup message from Filament",
+        );
+      }
+      if (reconnectToken) {
+        throw new LoginError("this Reconnect request has ended; start again from Filament");
+      }
+    }
     throw new LoginError(`Filament refused device sign-in (${status}).`);
   }
   const link = stringField(doc, "verification_uri_complete") ?? verificationUri;
@@ -525,7 +574,13 @@ function pastedRedirect(input: NodeJS.ReadableStream): {
   const result = new Promise<Record<string, string>>((resolve) => {
     lines.on("line", (line) => {
       const pasted = parseRedirect(line);
-      if ("code" in pasted || "error" in pasted) resolve(pasted);
+      if (
+        "code" in pasted ||
+        "error" in pasted ||
+        RECONNECT_ERRORS.has(pasted.reconnect_error ?? "")
+      ) {
+        resolve(pasted);
+      }
     });
   });
   return { result, close: () => lines.close() };
@@ -589,6 +644,8 @@ export async function authorizationCodeLogin(
     callback.close();
     paste?.close();
   }
+  const bindingError = bindingApprovalError(got);
+  if (bindingError) throw bindingError;
   if (got.error) {
     throw new LoginError(`Sign-in was refused: ${got.error_description ?? got.error}`);
   }
