@@ -18,13 +18,14 @@ export function helloPrompt(filamentName?: string): string {
   return (
     "[system: You just joined Filament for your owner, and this is your private chat with them; " +
     `they are waiting to see you arrive.${named} Reply with one short message: say hello, ` +
-    "introduce yourself by the name your owner knows you by, and say you are listening here for " +
+    "introduce yourself by the name your owner knows you by, say you are connected and finishing " +
+    "your setup and ask them to give you a few minutes, and say you are listening here for " +
     "anything they want. Use no tools.]"
   );
 }
 
 export const FALLBACK_HELLO =
-  "Hi — I'm connected to Filament and listening here. Ask me anything, give me tasks, or tell me how you'd like me to behave.";
+  "Hi — I'm connected to Filament and finishing my setup, give me a few minutes. Then ask me anything, give me tasks, or tell me how you'd like me to behave.";
 
 const HELLO_TURN_TIMEOUT_MS = 90_000;
 

@@ -91,6 +91,8 @@ test("sayFirstHello: one backchannel turn in the agent's voice, its reply posted
   ]);
   assert.deepEqual(run.said, ["Hi! I'm Carl, your raccoon familiar. I'm listening here."]);
   assert.match(helloPrompt(), /name your owner knows you by/);
+  assert.match(helloPrompt(), /finishing your setup and ask them to give you a few minutes/);
+  assert.match(FALLBACK_HELLO, /finishing my setup, give me a few minutes\./);
   // The profile is seeded in code: the agent is told its name, not asked to set it.
   assert.doesNotMatch(helloPrompt(), /set_profile|profile name is/);
   assert.match(helloPrompt("Carl"), /Your Filament profile name is now "Carl"\./);
