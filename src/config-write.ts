@@ -142,25 +142,31 @@ export async function patchConfig(
   for (;;) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let onAbort: (() => void) | undefined;
-    const trigger = new Promise<"abort" | "timeout">((resolve) => {
+    const aborted = new Promise<"abort">((resolve) => {
       if (abortSignal?.aborted) return resolve("abort");
       onAbort = () => resolve("abort");
       abortSignal?.addEventListener("abort", onAbort, { once: true });
+    });
+    const timeout = new Promise<"timeout">((resolve) => {
       if (handOffAfterMs !== undefined)
         timer = setTimeout(() => resolve("timeout"), handOffAfterMs);
     });
-    const first = await Promise.race([patching, trigger]);
-    clearTimeout(timer);
-    if (onAbort) abortSignal?.removeEventListener("abort", onAbort);
-    if (first !== "abort" && first !== "timeout") return first;
-    // The reload this write causes is what aborts its writer: the gateway has the change. The
-    // patch runs on and finishes by itself; nothing here may hold the account any longer.
-    if (first === "abort") return "handed-off";
-    if (await persisted().catch(() => false)) {
-      end.abort();
-      return "handed-off";
+    try {
+      const first = await Promise.race([patching, aborted, timeout]);
+      if (first !== "abort" && first !== "timeout") return first;
+      // The reload aborts its writer once the gateway has the change. Leave the patch running.
+      if (first === "abort") return "handed-off";
+      const onFile = await Promise.race([aborted, persisted().catch(() => false)]);
+      if (onFile === "abort" || abortSignal?.aborted) return "handed-off";
+      if (onFile) {
+        end.abort();
+        return "handed-off";
+      }
+      // Not on file yet: keep waiting for the patch (or the next look).
+    } finally {
+      clearTimeout(timer);
+      if (onAbort) abortSignal?.removeEventListener("abort", onAbort);
     }
-    // Not on file yet: keep waiting for the patch (or the next look).
   }
 }
 
