@@ -70,21 +70,28 @@ async function patchConfig(patch, run, persisted, opts = {}) {
   for (; ; ) {
     let timer;
     let onAbort;
-    const trigger = new Promise((resolve) => {
+    const aborted = new Promise((resolve) => {
       if (abortSignal?.aborted) return resolve("abort");
       onAbort = () => resolve("abort");
       abortSignal?.addEventListener("abort", onAbort, { once: true });
+    });
+    const timeout = new Promise((resolve) => {
       if (handOffAfterMs !== void 0)
         timer = setTimeout(() => resolve("timeout"), handOffAfterMs);
     });
-    const first = await Promise.race([patching, trigger]);
-    clearTimeout(timer);
-    if (onAbort) abortSignal?.removeEventListener("abort", onAbort);
-    if (first !== "abort" && first !== "timeout") return first;
-    if (first === "abort") return "handed-off";
-    if (await persisted().catch(() => false)) {
-      end.abort();
-      return "handed-off";
+    try {
+      const first = await Promise.race([patching, aborted, timeout]);
+      if (first !== "abort" && first !== "timeout") return first;
+      if (first === "abort") return "handed-off";
+      const onFile = await Promise.race([aborted, persisted().catch(() => false)]);
+      if (onFile === "abort" || abortSignal?.aborted) return "handed-off";
+      if (onFile) {
+        end.abort();
+        return "handed-off";
+      }
+    } finally {
+      clearTimeout(timer);
+      if (onAbort) abortSignal?.removeEventListener("abort", onAbort);
     }
   }
 }

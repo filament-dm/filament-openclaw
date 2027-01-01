@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import {
   awaitConfigApplied,
   configPatch,
   openclawCliArgv,
+  patchConfig,
   writeGatewayConfig,
   type CliResult,
 } from "./config-write.js";
@@ -231,6 +233,46 @@ test("writeGatewayConfig: on the writer's abort it returns and leaves the patch 
   setTimeout(() => abort.abort(), 5);
   assert.equal(await writing, true);
   assert.equal(cli.state.patchEnded, false);
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+test("patchConfig: an abort during the persistence check leaves the patch running", async () => {
+  const abort = new AbortController();
+  const patch = deferred<CliResult>();
+  const checking = deferred<void>();
+  const persisted = deferred<boolean>();
+  let patchSignal: AbortSignal | undefined;
+  const writing = patchConfig(
+    {},
+    (_args, _stdin, signal) => {
+      patchSignal = signal;
+      return patch.promise;
+    },
+    () => {
+      checking.resolve();
+      return persisted.promise;
+    },
+    { abortSignal: abort.signal, handOffAfterMs: 5 },
+  );
+  await checking.promise;
+  abort.abort();
+  try {
+    assert.equal(await Promise.race([writing, setImmediate("still waiting")]), "handed-off");
+    assert.equal(patchSignal?.aborted, false);
+  } finally {
+    persisted.reject(new Error("the file check failed after abort"));
+    patch.resolve({ code: 0, stdout: "", stderr: "" });
+    await writing;
+  }
 });
 
 test("writeGatewayConfig: a hand-off keeps waiting while the file does not have the change", async () => {
